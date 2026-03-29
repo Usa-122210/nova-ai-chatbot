@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nova AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+* {margin:0; padding:0; box-sizing:border-box; font-family:'Inter',sans-serif;}
+body {height:100vh; background:#020617; color:white; display:flex;}
+.app {display:flex; width:100%; height:100vh;}
+
+/* Sidebar */
+.sidebar {width:260px; background:#020617; border-right:1px solid rgba(255,255,255,0.05); padding:20px; display:flex; flex-direction:column; gap:20px;}
+.logo {font-size:18px; font-weight:600;}
+.new-chat {padding:12px; border-radius:12px; background:rgba(99,102,241,0.15); border:1px solid rgba(99,102,241,0.3); cursor:pointer; text-align:center; transition: all 0.2s;}
+.new-chat:hover {background:linear-gradient(135deg,#6366f1,#8b5cf6); color:white;}
+.history {flex:1; overflow:auto; display:flex; flex-direction:column; gap:8px;}
+.history-item {padding:10px; border-radius:10px; cursor:pointer; font-size:13px; color:#94a3b8; transition: all 0.2s;}
+.history-item:hover {background:rgba(99,102,241,0.2); color:white;}
+
+/* Chat Area */
+.main {flex:1; display:flex; flex-direction:column;}
+.header {padding:18px 25px; border-bottom:1px solid rgba(255,255,255,0.05); display:flex; align-items:center; gap:10px;}
+.status {margin-left:auto; font-size:12px; color:#94a3b8;}
+.chat {flex:1; overflow:auto; padding:25px; display:flex; flex-direction:column; gap:18px;}
+.message {max-width:70%; padding:14px 18px; border-radius:16px; line-height:1.6; font-size:14px; animation:fadeIn 0.4s ease;}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.user {align-self:flex-end; background:linear-gradient(135deg,#6366f1,#8b5cf6);}
+.bot {align-self:flex-start; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.05);}
+.input {padding:18px; border-top:1px solid rgba(255,255,255,0.05); display:flex; gap:10px;}
+textarea {flex:1; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); border-radius:14px; padding:14px; color:white; resize:none; outline:none; overflow-y:auto; min-height:48px; max-height:150px; transition: all 0.2s;}
+.send {width:50px; border:none; border-radius:14px; background:linear-gradient(135deg,#6366f1,#8b5cf6); cursor:pointer; transition: all 0.2s;}
+.send:hover {transform:scale(1.05);}
+.typing {display:flex; gap:5px;}
+.typing span {width:5px; height:5px; background:linear-gradient(45deg,#6366f1,#8b5cf6); border-radius:50%; animation:typing 1s infinite;}
+.typing span:nth-child(2){animation-delay:.2s;}
+.typing span:nth-child(3){animation-delay:.4s;}
+@keyframes typing{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-5px)}}
+.welcome {text-align:center; margin-top:120px; color:#94a3b8;}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="sidebar">
+<div class="logo">✨ Nova AI</div>
+<div class="new-chat" onclick="newChat()">+ New Chat</div>
+<div class="history" id="history"></div>
+</div>
+
+<div class="main">
+<div class="header">
+AI Personal Assistant
+<div class="status">Online</div>
+</div>
+
+<div class="chat" id="chat">
+<div class="welcome">
+<h2>Ask Anything</h2>
+<p>Your personal AI assistant</p>
+</div>
+</div>
+
+<div class="input">
+<textarea id="input" placeholder="Message Nova..."></textarea>
+<button class="send" onclick="send()">➤</button>
+</div>
+</div>
+</div>
+
+<script>
+const API="https://<YOUR_API_ID>.execute-api.us-east-1.amazonaws.com/prod/chat"
+let SESSION="user-"+Math.random().toString(36).substr(2,9)
+const chat=document.getElementById("chat")
+const input=document.getElementById("input")
+const history=document.getElementById("history")
+
+function newChat(){
+    SESSION="user-"+Math.random().toString(36).substr(2,9)
+    chat.innerHTML=`<div class="welcome"><h2>Ask Anything</h2><p>Your personal AI assistant</p></div>`
+}
+
+input.addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); send() }
+})
+
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = input.scrollHeight + "px" })
+
+function add(role,text){
+    const w=document.querySelector(".welcome"); if(w) w.remove()
+    const div=document.createElement("div"); div.className="message "+role
+    if(text==="typing"){ div.innerHTML=`<div class="typing"><span></span><span></span><span></span></div>`; div.id="typing" }
+    else{ div.innerHTML=text.replace(/\n/g,'<br>') }
+    chat.appendChild(div)
+    chat.scrollTop=chat.scrollHeight
+}
+
+function removeTyping(){ const t=document.getElementById("typing"); if(t) t.remove() }
+
+function saveHistory(text){
+    const item=document.createElement("div")
+    item.className="history-item"
+    item.innerText=text.substring(0,30)
+    item.onclick = () => { input.value = text; input.focus() }
+    history.prepend(item)
+}
+
+async function send(){
+    const text=input.value.trim(); if(!text) return
+    add("user",text); saveHistory(text); input.value=""; add("bot","typing")
+
+    try{
+        const res=await fetch(API,{
+            method:"POST",
+            headers:{"Content-Type":"application/json"},
+            body:JSON.stringify({ message:text, session_id:SESSION })
+        })
+        const data=await res.json()
+        const body=typeof data.body==="string"?JSON.parse(data.body):data
+        removeTyping()
+        add("bot",body.message)
+    }catch{
+        removeTyping()
+        add("bot","❌ Connection error. Check API or CORS settings")
+    }
+}
+</script>
+</body>
+</html>
